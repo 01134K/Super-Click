@@ -1,0 +1,19 @@
+[package]
+name = "super-click"
+description = "Super-Click — a ring of tools under the cursor when you hold the middle button"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+super-click-core = { path = "../crates/core" }
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+super-click-macos = { path = "../crates/platform-macos" }

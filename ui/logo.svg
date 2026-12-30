@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect x="3" y="3" width="506" height="506" rx="110" fill="#FFFFFF" stroke="#E6E8EE" stroke-width="6"/>
+  <!-- ring of six slices, gaps on the slice borders -->
+  <g transform="rotate(-90 256 256)" fill="none" stroke-width="40">
+    <circle cx="256" cy="256" r="168" stroke="#FFD21E" stroke-dasharray="152 23.9" stroke-dashoffset="76"/>
+    <!-- selected slice -->
+    <circle cx="256" cy="256" r="168" stroke="#FF9D00" stroke-dasharray="152 903.6" stroke-dashoffset="-99.9"/>
+  </g>
+  <!-- white mouse -->
+  <rect x="190" y="166" width="132" height="200" rx="66" fill="#DCE0EA"/>
+  <rect x="190" y="150" width="132" height="200" rx="66" fill="#fff" stroke="#DCE0EA" stroke-width="7"/>
+  <path d="M256 154 V196" stroke="#DCE0EA" stroke-width="7" stroke-linecap="round"/>
+  <rect x="243" y="190" width="26" height="54" rx="13" fill="#FF9D00"/>
+</svg>

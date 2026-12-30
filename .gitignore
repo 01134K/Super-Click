@@ -1,0 +1,18 @@
+/target
+/src-tauri/target
+/src-tauri/gen
+node_modules
+.DS_Store
+
+# docs/ holds working files (plan, logo drafts, cover options) that stay
+# local (docs/design/cover.html is the source of cover.png); only the
+# images the READMEs show are tracked.
+/docs/*
+!/docs/assets/
+/docs/assets/*
+!/docs/assets/app-icon-1024.png
+!/docs/assets/cover.png
+
+# Signing identities must never be committed.
+*.p12
+APPLE_CERTIFICATE*.txt

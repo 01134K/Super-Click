@@ -1,0 +1,75 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Super-Click Ring</title>
+  <style>
+    :root {
+      --fg: rgba(0, 0, 0, 0.85); --muted: rgba(0, 0, 0, 0.5); --separator: rgba(0, 0, 0, 0.1);
+      --disc: rgba(255, 255, 255, 0.38); --glow: rgba(255, 255, 255, 0.9);
+      --hub: rgba(255, 255, 255, 0.45); --accent: #007aff;
+    }
+    @supports (color: AccentColor) { :root { --accent: AccentColor; } }
+    @media (prefers-color-scheme: dark) {
+      :root { --fg: rgba(255, 255, 255, 0.92); --muted: rgba(255, 255, 255, 0.55); --separator: rgba(255, 255, 255, 0.14);
+        --disc: rgba(30, 30, 32, 0.4); --glow: rgba(0, 0, 0, 0.8); --hub: rgba(255, 255, 255, 0.08); }
+    }
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+    body {
+      font: 12px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Thonburi, sans-serif;
+      -webkit-user-select: none; cursor: default;
+    }
+    .ring .label { text-shadow: 0 0 3px var(--glow); }
+    /* Grows out of the progress circle around the pointer. */
+    .ring.pop { animation: pop 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+    @keyframes pop { from { transform: scale(0.2); opacity: 0; } }
+
+    /* Progress circle shown while the button is held, before the ring opens. */
+    .charge { position: absolute; inset: 0; display: none; }
+    body.charging .charge { display: block; }
+    body.charging .ring { display: none; }
+    .charge circle { fill: none; stroke-width: 4.5; }
+    .charge .track { stroke: var(--disc); }
+    .charge .progress {
+      stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 145; stroke-dashoffset: 145;
+      filter: drop-shadow(0 0 3px var(--glow));
+    }
+    /* A short spinning tail keeps it moving even when the hold is short. */
+    .charge .spin { transform-origin: 160px 160px; animation: spin 0.7s linear infinite; }
+    .charge .tail { stroke: var(--fg); stroke-linecap: round; stroke-dasharray: 18 200; opacity: 0.55; stroke-width: 2.5; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+  <script src="icons.js"></script>
+  <script src="i18n.js"></script>
+  <link rel="stylesheet" href="ring.css" />
+  <script src="ring.js"></script>
+</head>
+<body>
+  <div class="ring" id="ring"></div>
+  <svg class="charge" viewBox="0 0 320 320" width="320" height="320">
+    <circle class="track" cx="160" cy="160" r="23"/>
+    <circle class="progress" cx="160" cy="160" r="23" transform="rotate(-90 160 160)"/>
+    <g class="spin"><circle class="tail" cx="160" cy="160" r="30"/></g>
+  </svg>
+  <script>
+    const ring = document.getElementById("ring");
+    const progress = document.querySelector(".charge .progress");
+    window.__TAURI__.event.listen("ring", ({ payload: p }) => {
+      LANG = p.language;
+      document.body.classList.toggle("charging", p.charging != null);
+      if (p.charging != null) {
+        // Fill the circle so it closes exactly when the ring opens.
+        progress.getAnimations().forEach((a) => a.cancel());
+        progress.animate([{ strokeDashoffset: 145 }, { strokeDashoffset: 0 }], { duration: p.charging, fill: "forwards" });
+        return;
+      }
+      drawRing(ring, p.items, p.selected);
+      if (p.opened) {
+        ring.classList.remove("pop");
+        void ring.offsetWidth;
+        ring.classList.add("pop");
+      }
+    });
+  </script>
+</body>
+</html>

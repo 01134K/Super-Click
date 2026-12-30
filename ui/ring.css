@@ -1,0 +1,25 @@
+/* Shared look of the ring (ring window and settings preview); both pages
+   define the color variables. A separate file because the app's CSP blocks
+   styles injected from script. */
+.ring { position: relative; width: 100%; aspect-ratio: 1; }
+.ring .disc { fill: var(--disc); stroke: var(--separator); stroke-width: 1; }
+.ring .divider { stroke: var(--separator); stroke-width: 1; }
+.ring .item { transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.4); pointer-events: none; }
+.ring .slice { fill: transparent; transition: fill 0.1s; }
+.ring .slice-icon {
+  color: var(--fg); filter: drop-shadow(0 0 2px var(--glow));
+  transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.ring .item.empty .slice-icon { color: var(--muted); opacity: 0.5; }
+/* The selected slice pops out past the disc, larger and lifted by a shadow. */
+.ring .item.on { transform: translate(var(--px), var(--py)); }
+.ring .item.on .slice { fill: var(--accent); filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.3)); }
+.ring .item.on .slice-icon { color: #fff; transform: scale(1.3); filter: none; }
+.ring .hit { fill: transparent; }
+.ring .hub { fill: var(--hub); }
+.ring .label {
+  position: absolute; left: 50%; top: 50%; width: 29%; transform: translate(-50%, -50%);
+  text-align: center; font-size: 11.5px; font-weight: 600; line-height: 1.25; color: var(--fg);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; pointer-events: none;
+}
+.ring .label svg { display: block; margin: 0 auto; color: var(--muted); }

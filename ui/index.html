@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Super-Click</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --fg: rgba(0, 0, 0, 0.85);
+      --muted: rgba(0, 0, 0, 0.5);
+      --separator: rgba(0, 0, 0, 0.1);
+      --pane: rgba(246, 246, 246, 0.75);
+      --group: rgba(255, 255, 255, 0.7);
+      --control: rgba(0, 0, 0, 0.06);
+      --hub: rgba(0, 0, 0, 0.04);
+      --accent: #007aff;
+      --ok: #28a745;
+      --warn: #e08600;
+      --menu-bg: rgba(246, 246, 246, 0.92);
+    }
+    @supports (color: AccentColor) { :root { --accent: AccentColor; } }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --fg: rgba(255, 255, 255, 0.88);
+        --muted: rgba(255, 255, 255, 0.5);
+        --separator: rgba(255, 255, 255, 0.1);
+        --pane: rgba(36, 36, 38, 0.75);
+        --group: rgba(255, 255, 255, 0.055);
+        --control: rgba(255, 255, 255, 0.1);
+        --hub: rgba(255, 255, 255, 0.06);
+        --ok: #32d74b;
+        --warn: #ffb340;
+        --menu-bg: rgba(44, 44, 46, 0.92);
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; background: transparent; }
+    body {
+      display: flex; color: var(--fg); overflow: hidden;
+      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Thonburi, sans-serif;
+      -webkit-user-select: none; user-select: none; cursor: default;
+    }
+    .drag { position: fixed; inset: 0 0 auto 0; height: 52px; z-index: 10; }
+
+    /* ---- Left: live view (sidebar material shows through) ---- */
+    aside {
+      width: 46%; min-width: 360px; padding: 56px 24px 20px; display: flex; flex-direction: column; gap: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 44px; height: 44px; }
+    .brand h1 { font-size: 15px; font-weight: 600; margin: 0; }
+    .muted { color: var(--muted); }
+    .live { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; min-height: 0; }
+    .live h2, .section-title { font-size: 13px; font-weight: 600; margin: 0; }
+    .preview {
+      width: min(100%, 300px); flex: none; border-radius: 50%;
+      --disc: var(--group); --glow: transparent;
+    }
+    .preview .hit { cursor: pointer; }
+    .caption { text-align: center; min-height: 36px; max-width: 320px; font-size: 12px; }
+    .ax { display: flex; align-items: center; gap: 10px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--warn); }
+    .dot.ok { background: var(--ok); }
+    .ax .text { flex: 1; min-width: 0; }
+    .ax .help { font-size: 11px; }
+
+    /* ---- Right: settings ---- */
+    main {
+      flex: 1; overflow-y: auto; background: var(--pane); padding: 52px 24px 24px;
+      border-left: 1px solid var(--separator);
+    }
+    .section-title { margin: 18px 4px 7px; }
+    .section-title:first-child { margin-top: 0; }
+    .group { background: var(--group); border-radius: 10px; padding: 0 12px; }
+    .row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      min-height: 40px; padding: 6px 0;
+    }
+    .row + .row { border-top: 1px solid var(--separator); }
+    .row > label:first-child, .row > span:first-child { flex: none; }
+    .control { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; }
+    .hint { font-size: 11px; color: var(--muted); margin: 6px 4px 0; }
+    /* Pop-up buttons and their menus, which (unlike <select>) can show icons. */
+    .popup {
+      display: inline-flex; align-items: center; gap: 6px; max-width: 230px; border: 0; font: inherit;
+      padding: 3px 6px 3px 7px; border-radius: 6px; background: var(--control); color: var(--fg);
+    }
+    .popup:active { filter: brightness(0.9); }
+    .popup .menu-icon { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--muted); }
+    .popup .menu-icon img { width: 16px; height: 16px; }
+    .popup-label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .popup > svg:last-child { flex: none; color: var(--muted); }
+    .menu {
+      position: fixed; z-index: 50; min-width: 220px; max-width: 300px; max-height: 300px; overflow-y: auto; padding: 5px;
+      border-radius: 10px; background: var(--menu-bg); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+      box-shadow: 0 0 0 0.5px var(--separator), 0 10px 30px rgba(0, 0, 0, 0.25); animation: menu-in 0.12s ease-out;
+    }
+    @keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } }
+    .menu input {
+      width: 100%; font: inherit; font-size: 12px; padding: 4px 8px; margin-bottom: 4px; border-radius: 6px;
+      border: 1px solid var(--separator); background: var(--control); color: var(--fg); outline: none;
+    }
+    .menu-item {
+      display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: var(--fg);
+      font: inherit; font-size: 13px; text-align: left; padding: 4px 8px; border-radius: 6px;
+    }
+    .menu-item .menu-icon { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--muted); }
+    .menu-item .menu-icon img { width: 18px; height: 18px; }
+    .menu-item .menu-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .menu-item .menu-note { font-size: 11px; color: var(--muted); white-space: nowrap; }
+    .menu-item.active { background: var(--accent); color: #fff; }
+    .menu-item.active .menu-icon, .menu-item.active .menu-note { color: rgba(255, 255, 255, 0.85); }
+    .menu-sep { height: 1px; margin: 4px 6px; background: var(--separator); }
+    .menu-header { padding: 6px 8px 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
+    .menu-empty { padding: 6px 8px; font-size: 12px; color: var(--muted); }
+    .badge { font-size: 9px; font-weight: 700; letter-spacing: 0.02em; }
+    input[type="range"] { width: 170px; accent-color: var(--accent); }
+    .slider { display: flex; align-items: center; gap: 10px; }
+    .slider output { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+    input[type="checkbox"] { accent-color: var(--accent); }
+    .button {
+      border: 0; font: inherit; padding: 4px 12px; border-radius: 6px; background: var(--control); color: var(--fg);
+    }
+    .button:active { filter: brightness(0.9); }
+    .footer { display: flex; justify-content: flex-end; margin-top: 18px; }
+    .row[hidden], .hint[hidden] { display: none; }
+    .slot-label { display: flex; align-items: center; gap: 8px; flex: none; }
+    .slot-label .arrow { width: 18px; text-align: center; color: var(--muted); font-size: 14px; }
+    .row.flash { animation: flash 0.9s; }
+    @keyframes flash { 30% { background: color-mix(in srgb, var(--accent) 18%, transparent); } }
+    .control input[type="text"] { font: inherit; width: 200px; padding: 2px 6px; }
+    #toast {
+      position: fixed; bottom: 18px; right: 24px; padding: 5px 12px; border-radius: 7px; font-size: 12px;
+      background: var(--group); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15); opacity: 0; transform: translateY(4px); transition: 0.18s;
+      pointer-events: none;
+    }
+    #toast.show { opacity: 1; transform: none; }
+    #toast.error { color: #ff453a; }
+  </style>
+  <script src="icons.js"></script>
+  <script src="i18n.js"></script>
+  <link rel="stylesheet" href="ring.css" />
+  <script src="ring.js"></script>
+</head>
+<body>
+  <div class="drag" data-tauri-drag-region></div>
+
+  <aside>
+    <div class="brand">
+      <img src="logo.svg" alt="" />
+      <div>
+        <h1>Super-Click</h1>
+        <div class="muted" data-i18n="tagline"></div>
+      </div>
+    </div>
+
+    <div class="live">
+      <div class="ring preview" id="preview"></div>
+      <div id="caption" class="caption muted" data-i18n="previewHint"></div>
+    </div>
+
+    <div class="ax">
+      <span class="dot" id="ax-dot"></span>
+      <div class="text">
+        <div><span data-i18n="accessibility"></span> · <span id="ax-status"></span></div>
+        <div class="help muted" id="ax-help" data-i18n="axHelp"></div>
+      </div>
+      <button class="button" id="ax-request" data-i18n="grant" hidden></button>
+    </div>
+  </aside>
+
+  <main>
+    <h3 class="section-title" data-i18n="general"></h3>
+    <div class="group">
+      <div class="row">
+        <label for="enabled" data-i18n="enabled"></label>
+        <input type="checkbox" switch id="enabled" />
+      </div>
+      <div class="row">
+        <label for="hold" data-i18n="holdDelay"></label>
+        <div class="slider"><input type="range" id="hold" min="100" max="1000" step="50" /><output></output></div>
+      </div>
+      <div class="row">
+        <label for="mouse-button" data-i18n="mouseButton"></label>
+        <button id="mouse-button"></button>
+      </div>
+      <div class="row">
+        <label for="three-finger" data-i18n="threeFinger"></label>
+        <input type="checkbox" switch id="three-finger" />
+      </div>
+      <div class="row">
+        <label for="release" data-i18n="releaseInCenter"></label>
+        <button id="release"></button>
+      </div>
+      <div class="row">
+        <label for="language" data-i18n="language"></label>
+        <button id="language"></button>
+      </div>
+      <div class="row">
+        <label for="login" data-i18n="launchAtLogin"></label>
+        <input type="checkbox" switch id="login" />
+      </div>
+    </div>
+    <p class="hint" data-i18n="holdHint"></p>
+
+    <h3 class="section-title" data-i18n="ring"></h3>
+    <div class="group" id="slots">
+      <div class="row">
+        <label for="slice-count" data-i18n="sliceCount"></label>
+        <button id="slice-count"></button>
+      </div>
+    </div>
+    <p class="hint" data-i18n="ringHint"></p>
+
+    <div class="footer"><button class="button" id="reset" data-i18n="reset"></button></div>
+  </main>
+  <div id="toast"></div>
+
+  <script>
+    const { invoke } = window.__TAURI__.core;
+    const { listen } = window.__TAURI__.event;
+    const $ = (id) => document.getElementById(id);
+
+    let config = null;
+    let apps = [];
+    /** App icons as `data:` URLs by path, filled in as they load. */
+    const appIcons = {};
+
+    // ---- Accessibility -----------------------------------------------------
+    let trusted = null;
+    async function refreshAccessibility() {
+      trusted = await invoke("accessibility_status");
+      $("ax-dot").classList.toggle("ok", trusted);
+      $("ax-status").textContent = t(trusted ? "axGranted" : "axMissing");
+      $("ax-request").hidden = trusted;
+      $("ax-help").hidden = trusted;
+    }
+    $("ax-request").addEventListener("click", () => invoke("request_accessibility"));
+    setInterval(refreshAccessibility, 2000);
+
+    // ---- Ring preview ------------------------------------------------------
+    // Hovering a slice shows its name; clicking it jumps to its row.
+    let hovered = null;
+    function drawPreview() {
+      drawRing($("preview"), config.items, hovered);
+    }
+    $("preview").addEventListener("mouseover", (e) => {
+      const i = e.target.dataset?.index;
+      if (i !== undefined && Number(i) !== hovered) { hovered = Number(i); drawPreview(); }
+    });
+    $("preview").addEventListener("mouseleave", () => { hovered = null; drawPreview(); });
+    $("preview").addEventListener("click", (e) => {
+      const row = document.querySelectorAll(".slot-row")[e.target.dataset?.index];
+      if (!row) return;
+      row.scrollIntoView({ behavior: "smooth", block: "center" });
+      row.classList.remove("flash");
+      void row.offsetWidth;
+      row.classList.add("flash");
+    });
+
+    // ---- Settings ----------------------------------------------------------
+    const ACTION_GROUPS = {
+      files: ["images_to_pdf", "air_drop", "compress", "copy_path"],
+      media: ["media_previous", "media_play_pause", "media_next"],
+      other: ["system", "open_app", "open_url", "open_file"],
+    };
+    const SYSTEM_FUNCTIONS = ["mission_control", "show_desktop", "spotlight", "screenshot", "mute", "lock_screen"];
+    const MIN_ITEMS = 2, MAX_ITEMS = 8;
+    const ARROWS = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"];
+
+    function element(tag, props = {}) {
+      return Object.assign(document.createElement(tag), props);
+    }
+
+    const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+    /**
+     * Opens a menu under `anchor`. `items` are { value, label, icon, note },
+     * "-" for a separator or { header } for a section title; `onPick(value)`
+     * runs for the chosen one. With `search`, a field on top filters by label.
+     * `selected` is highlighted first. Returns the menu element.
+     */
+    let openedMenu = null, menuAnchor = null;
+    function openMenu(anchor, items, onPick, { search = false, selected = null } = {}) {
+      closeMenu();
+      const menu = document.createElement("div");
+      menu.className = "menu";
+      const render = (filter = "") => {
+        const q = filter.trim().toLowerCase();
+        const shown = items.filter((it) => it === "-" || it.header ? !q : it.label.toLowerCase().includes(q));
+        const list = shown.map((it) => it === "-" ? `<div class="menu-sep"></div>` :
+          it.header ? `<div class="menu-header">${esc(it.header)}</div>` :
+          `<button class="menu-item" data-value="${esc(it.value)}"><span class="menu-icon">${it.icon ?? ""}</span>
+            <span class="menu-label">${esc(it.label)}</span>${it.note ? `<span class="menu-note">${esc(it.note)}</span>` : ""}</button>`).join("");
+        menu.querySelector(".menu-list").innerHTML = list || `<div class="menu-empty">${t("noMatches")}</div>`;
+        for (const b of menu.querySelectorAll(".menu-item")) {
+          b.addEventListener("pointerenter", () => setActive(b));
+          b.addEventListener("click", () => { closeMenu(); onPick(b.dataset.value); });
+        }
+        const current = [...menu.querySelectorAll(".menu-item")].find((b) => !q && b.dataset.value === String(selected));
+        setActive(current ?? menu.querySelector(".menu-item"));
+      };
+      const setActive = (b) => {
+        for (const x of menu.querySelectorAll(".menu-item.active")) x.classList.remove("active");
+        b?.classList.add("active");
+        b?.scrollIntoView({ block: "nearest" });
+      };
+      menu.innerHTML = (search ? `<input placeholder="${t("search")}" spellcheck="false">` : "") + `<div class="menu-list"></div>`;
+      document.body.append(menu);
+      render();
+
+      // Below the button, or above it when there is no room.
+      const r = anchor.getBoundingClientRect(), m = menu.getBoundingClientRect();
+      menu.style.left = Math.max(8, Math.min(r.left, innerWidth - m.width - 8)) + "px";
+      menu.style.top = (r.bottom + 4 + m.height > innerHeight - 8 ? Math.max(8, r.top - 4 - m.height) : r.bottom + 4) + "px";
+
+      const field = menu.querySelector("input");
+      field?.addEventListener("input", () => render(field.value));
+      (field ?? menu).focus?.();
+      menu.addEventListener("keydown", (e) => {
+        const all = [...menu.querySelectorAll(".menu-item")], cur = all.indexOf(menu.querySelector(".menu-item.active"));
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          setActive(all[(cur + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]);
+        } else if (e.key === "Enter") {
+          menu.querySelector(".menu-item.active")?.click();
+        }
+      });
+      openedMenu = menu;
+      menuAnchor = anchor;
+      return menu;
+    }
+
+    function closeMenu() {
+      openedMenu?.remove();
+      openedMenu = menuAnchor = null;
+    }
+    // A click elsewhere, Escape or scrolling closes the menu.
+    document.addEventListener("pointerdown", (e) => {
+      if (openedMenu && !openedMenu.contains(e.target) && !e.target.closest(".popup")) closeMenu();
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
+    document.querySelector("main").addEventListener("scroll", closeMenu);
+
+    /**
+     * Turns `button` into a pop-up showing the item whose value is `value`
+     * (or `placeholder`), opening a menu of `items` to pick another.
+     */
+    function popup(button, items, value, onPick, { placeholder = "", search = false, onOpen } = {}) {
+      const current = items.find((it) => it !== "-" && !it.header && String(it.value) === String(value));
+      button.className = "popup";
+      button.innerHTML = `<span class="menu-icon">${current?.icon ?? ""}</span>` +
+        `<span class="popup-label">${esc(current?.label ?? placeholder)}</span>${icon("chevron_up_down", 12)}`;
+      button.onclick = () => {
+        // A second click on the same button closes its menu.
+        if (openedMenu && menuAnchor === button) return closeMenu();
+        const menu = openMenu(button, items, onPick, { search, selected: value });
+        onOpen?.(menu);
+      };
+      return button;
+    }
+
+    /** An app's icon if loaded, else a generic one. */
+    const appIcon = (path, size = 16) => (appIcons[path] ? `<img src="${appIcons[path]}" alt="">` : icon("open_app", size));
+
+    /** Loads the icons of `paths` that are not loaded yet; true if any were. */
+    async function loadAppIcons(paths) {
+      const missing = paths.filter((p) => !(p in appIcons));
+      if (!missing.length) return false;
+      for (const p of missing) appIcons[p] = null;
+      for (const a of await invoke("app_entries", { paths: missing })) appIcons[a.path] = a.icon;
+      return true;
+    }
+
+    /** Menu items for the action types, grouped. */
+    function actionTypeItems() {
+      const items = [{ value: "none", label: t("action_none"), icon: icon("none", 16) }];
+      for (const [group, types] of Object.entries(ACTION_GROUPS)) {
+        items.push("-", { header: t("group_" + group) });
+        for (const v of types) {
+          const a = describeAction({ type: v });
+          items.push({ value: v, label: t("action_" + v), icon: icon(v === "system" ? "system" : a.icon, 16) });
+        }
+      }
+      return items;
+    }
+
+    /** A mouse with button `n` (numbered as macOS does) marked: the wheel
+        for the middle button, an arrow on the side for back and forward. */
+    function mouseIcon(n) {
+      const body = `<rect x="7" y="3" width="10" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.7"/>`;
+      const line = `fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"`;
+      if (n === 2) return body + `<rect x="10.9" y="5.8" width="2.2" height="4.4" rx="1.1" fill="currentColor"/>`;
+      if (n === 3) return body + `<path ${line} d="M4.6 9.5 2.6 12l2 2.5"/>`;
+      if (n === 4) return body + `<path ${line} d="m19.4 9.5 2 2.5-2 2.5"/>`;
+      return body + `<path ${line} d="M12 6.6v3"/><text x="12" y="17.5" font-size="6.5" font-weight="700" text-anchor="middle" fill="currentColor">${n + 1}</text>`;
+    }
+
+    const buttonLabel = (n) => STRINGS.en["button_" + n] ? t("button_" + n) : t("buttonN", { n: n + 1 });
+
+    // The mouse button that opens the ring: a common one from the list, or
+    // whichever the user presses after "Press a button…".
+    let recording = false;
+    function renderMouseButton(c) {
+      const numbers = [2, 3, 4, 5, 6, 7];
+      if (!numbers.includes(c.mouse_button)) numbers.push(c.mouse_button);
+      const items = numbers.map((n) => ({ value: n, label: buttonLabel(n), icon: icon(mouseIcon(n), 16) }));
+      items.push("-", { value: "record", label: t("recordButton"), icon: icon("record_button", 16) });
+      popup($("mouse-button"), items, c.mouse_button, async (v) => {
+        if (v !== "record") { config.mouse_button = Number(v); save(); return; }
+        recording = true;
+        $("mouse-button").querySelector(".popup-label").textContent = t("recording");
+        const n = await invoke("record_button");
+        recording = false;
+        if (n == null) { toast(t("noButton"), true); render(); return; }
+        config.mouse_button = n;
+        save();
+      });
+    }
+
+    /** A tiny ring with `n` slices, for the slice-count menu. */
+    function miniRing(n) {
+      const lines = Array.from({ length: n }, (_, i) => {
+        const a = ((i - 0.5) / n) * 2 * Math.PI;
+        const [s, c] = [Math.sin(a), -Math.cos(a)];
+        return `M${(12 + 3.6 * s).toFixed(2)} ${(12 + 3.6 * c).toFixed(2)}L${(12 + 9 * s).toFixed(2)} ${(12 + 9 * c).toFixed(2)}`;
+      }).join("");
+      return `<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="${lines}" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>`;
+    }
+
+    // Whether an action has everything it needs to be saved.
+    function isComplete(a) {
+      if (a.type === "open_app" || a.type === "open_file") return !!a.path;
+      if (a.type === "open_url") return !!a.url?.trim();
+      return true;
+    }
+
+    // A popup for the action type, plus what that type needs: an app, a
+    // system feature, a link or a file. A new type is only passed to
+    // `onChange` once it is complete.
+    function actionPicker(container, action, onChange) {
+      const draw = (a) => {
+        container.replaceChildren();
+        container.append(popup(element("button"), actionTypeItems(), a.type, (type) => {
+          if (type === a.type) return;
+          const next = type === "system" ? { type: "system", function: SYSTEM_FUNCTIONS[0] } : { type };
+          if (isComplete(next)) onChange(next);
+          else draw(next);
+        }));
+
+        if (a.type === "open_app") {
+          const list = a.path && !apps.some((x) => x.path === a.path) ? [{ name: appName(a.path), path: a.path }, ...apps] : apps;
+          const items = () => list.map((x) => ({ value: x.path, label: x.name, icon: appIcon(x.path) }));
+          const button = element("button");
+          const show = () => popup(button, items(), a.path ?? "", (path) => onChange({ type: "open_app", path }), {
+            placeholder: t("chooseApp"), search: true,
+            // Icons for every installed app take a moment; fill them in as they come.
+            onOpen: async (menu) => {
+              await loadAppIcons(list.map((x) => x.path));
+              for (const el of menu.querySelectorAll(".menu-item")) el.querySelector(".menu-icon").innerHTML = appIcon(el.dataset.value, 14);
+            },
+          });
+          show();
+          if (a.path) loadAppIcons([a.path]).then((loaded) => loaded && show());
+          container.append(button);
+        } else if (a.type === "system") {
+          const items = SYSTEM_FUNCTIONS.map((v) => ({ value: v, label: t("system_" + v), icon: icon("system_" + v, 16) }));
+          container.append(popup(element("button"), items, a.function, (f) => onChange({ type: "system", function: f })));
+        } else if (a.type === "open_url") {
+          const url = element("input", { type: "text", value: a.url ?? "", placeholder: t("urlPlaceholder"), spellcheck: false });
+          url.addEventListener("change", () => url.value.trim() && onChange({ type: "open_url", url: url.value.trim() }));
+          container.append(url);
+          if (!a.url) url.focus();
+        } else if (a.type === "open_file") {
+          const button = element("button", { className: "button", textContent: a.path ? fileName(a.path) : t("chooseFile") });
+          button.title = a.path ?? "";
+          button.addEventListener("click", async () => {
+            const path = await invoke("choose_file");
+            if (path) onChange({ type: "open_file", path });
+          });
+          container.append(button);
+        }
+      };
+      draw(action);
+    }
+
+    /** Arrow pointing at slice `i` of `n`, e.g. "↗". */
+    function arrow(i, n) {
+      return ARROWS[Math.round((i / n) * 8) % 8];
+    }
+
+    function renderSlots(c) {
+      const group = $("slots");
+      group.querySelectorAll(".slot-row").forEach((r) => r.remove());
+      c.items.forEach((action, i) => {
+        const row = element("div", { className: "row slot-row" });
+        const label = element("span", { className: "slot-label" });
+        label.append(element("span", { className: "arrow", textContent: arrow(i, c.items.length) }), t("sliceN", { n: i + 1 }));
+        const control = element("div", { className: "control" });
+        row.append(label, control);
+        group.append(row);
+        actionPicker(control, action, (a) => { c.items[i] = a; save(); });
+      });
+    }
+
+    function setHold(ms) {
+      $("hold").value = ms;
+      $("hold").nextElementSibling.textContent = (ms / 1000).toFixed(2).replace(/0$/, "") + " s";
+    }
+
+    function render() {
+      const c = config;
+      LANG = c.language;
+      applyI18n();
+      if (trusted !== null) refreshAccessibility();
+
+      $("enabled").checked = c.enabled;
+      $("login").checked = c.launch_at_login;
+      $("three-finger").checked = c.three_finger_click;
+      if (!recording) renderMouseButton(c);
+      popup($("release"), [
+        { value: "stay", label: t("stayOpen"), icon: icon("ring_stay", 16) },
+        { value: "close", label: t("closeRing"), icon: icon("ring_close", 16) },
+      ], c.stay_open ? "stay" : "close", (v) => { config.stay_open = v === "stay"; save(); });
+      popup($("language"), [
+        { value: "en", label: "English", icon: `<span class="badge">EN</span>` },
+        { value: "th", label: "ไทย", icon: `<span class="badge">TH</span>` },
+      ], c.language, (v) => { config.language = v; render(); save(); });
+      setHold(c.hold_ms);
+      const counts = Array.from({ length: MAX_ITEMS - MIN_ITEMS + 1 }, (_, i) => MIN_ITEMS + i);
+      popup($("slice-count"), counts.map((n) => ({ value: n, label: String(n), icon: icon(miniRing(n), 16) })), c.items.length, (v) => {
+        const n = Number(v);
+        config.items = Array.from({ length: n }, (_, i) => config.items[i] ?? { type: "none" });
+        save();
+      });
+      renderSlots(c);
+      drawPreview();
+    }
+
+    let toastTimer;
+    function toast(text, error = false) {
+      const el = $("toast");
+      el.textContent = text;
+      el.classList.toggle("error", error);
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), error ? 4000 : 1100);
+    }
+
+    let saveTimer;
+    function save(delay = 0) {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        try {
+          config = await invoke("save_config", { config });
+          render();
+          toast(t("saved"));
+        } catch (e) {
+          toast(`${t("saveFailed")}: ${e}`, true);
+        }
+      }, delay);
+    }
+
+    $("enabled").addEventListener("change", (e) => { config.enabled = e.target.checked; save(); });
+    $("login").addEventListener("change", (e) => { config.launch_at_login = e.target.checked; save(); });
+    $("three-finger").addEventListener("change", (e) => { config.three_finger_click = e.target.checked; save(); });
+    $("hold").addEventListener("input", (e) => {
+      config.hold_ms = Number(e.target.value);
+      setHold(config.hold_ms);
+      save(300);
+    });
+    $("reset").addEventListener("click", async () => {
+      try {
+        config = await invoke("reset_config");
+        render();
+        toast(t("restored"));
+      } catch (e) {
+        toast(`${t("saveFailed")}: ${e}`, true);
+      }
+    });
+
+    // Changes made elsewhere, e.g. the Enabled item in the menu bar.
+    listen("config-changed", (e) => {
+      if (JSON.stringify(e.payload) !== JSON.stringify(config)) { config = e.payload; render(); }
+    });
+
+    Promise.all([invoke("get_config"), invoke("list_apps")]).then(([c, a]) => {
+      apps = a;
+      config = c;
+      render();
+      refreshAccessibility();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Super-Click HUD</title>
+  <style>
+    :root { --fg: rgba(0, 0, 0, 0.85); --muted: rgba(0, 0, 0, 0.5); --warn: #e08600; }
+    @media (prefers-color-scheme: dark) {
+      :root { --fg: rgba(255, 255, 255, 0.92); --muted: rgba(255, 255, 255, 0.55); --warn: #ffb340; }
+    }
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+    body {
+      font: 13px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Thonburi, sans-serif;
+      color: var(--fg); -webkit-user-select: none; cursor: default;
+    }
+    [hidden] { display: none !important; }
+    .pill { height: 100%; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; gap: 12px; }
+    .icon { width: 26px; height: 26px; flex: none; display: grid; place-items: center; }
+    .icon.warn { color: var(--warn); }
+    .icon.working { animation: pulse 1s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: 0.35; } }
+    .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .title, .subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .title { font-weight: 600; }
+    .subtitle { color: var(--muted); font-size: 12px; }
+  </style>
+  <script src="icons.js"></script>
+  <script src="i18n.js"></script>
+</head>
+<body>
+  <div class="pill">
+    <div class="icon" id="icon"></div>
+    <div class="body">
+      <div class="title" id="title"></div>
+      <div class="subtitle" id="subtitle" hidden></div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const files = (n) => (n === 1 ? t("file") : t("files", { n }));
+
+    /** Icon, title and subtitle for a HUD payload. */
+    function describe(p) {
+      const a = describeAction(p.action);
+      const type = p.action.type;
+      switch (p.kind) {
+        case "working":
+          return { icon: a.icon, title: t("working_" + type), subtitle: files(p.count), working: true };
+        case "done":
+          if (type === "copy_path") return { icon: "done", title: p.count === 1 ? t("done_copy_path") : t("done_copy_paths", { n: p.count }) };
+          return { icon: "done", title: t("done_" + type), subtitle: p.file };
+        case "error":
+          if (p.error === "failed") return { icon: "warning", title: t("error_failed", { action: a.label }), subtitle: p.message, warn: true };
+          return {
+            icon: "warning", title: t("error_" + p.error), warn: true,
+            subtitle: p.error === "finder_access" ? t("error_finder_access_hint") : a.label,
+          };
+        default:
+          return { icon: a.icon, title: a.label };
+      }
+    }
+
+    window.__TAURI__.event.listen("hud", ({ payload: p }) => {
+      LANG = p.language;
+      const d = describe(p);
+      $("icon").innerHTML = icon(d.icon, 24);
+      $("icon").className = "icon" + (d.warn ? " warn" : "") + (d.working ? " working" : "");
+      $("title").textContent = d.title;
+      $("subtitle").hidden = !d.subtitle;
+      $("subtitle").textContent = d.subtitle ?? "";
+    });
+  </script>
+</body>
+</html>

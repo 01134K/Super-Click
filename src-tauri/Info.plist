@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Menu bar only: no Dock icon, no app menu -->
+  <key>LSUIElement</key>
+  <true/>
+  <!-- Shown in the prompt before the first file tool reads Finder's selection -->
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Super-Click asks Finder which files are selected, so the ring's file tools can work on them.</string>
+</dict>
+</plist>
